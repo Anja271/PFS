@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="PLAVE radio interviews with English fan subtitles.">
+  <title>Radio interviews — PLAVE Livestream Guide</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header"><div class="shell">
+    <p class="eyebrow">Unofficial fan project</p>
+    <h1>Radio interviews</h1>
+    <p class="intro">Radio conversations with PLAVE, with English subtitles.</p>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="./">Livestreams</a><a href="highlights.html">Highlights</a>
+      <a href="creator-reactions.html">Creator reactions</a>
+      <a href="radio-interviews.html" aria-current="page">Radio interviews</a>
+      <a href="fan-edits.html">Fan edits</a>
+
+    </nav>
+  </div></header>
+  <main class="shell" id="creator-page" data-catalog="radio">
+    <a class="back-link" href="radio-interviews.html" id="creator-back" hidden>Back to radio interviews</a>
+    <div class="section-heading"><div>
+      <h2 id="creator-title">Interviews</h2>
+      <p class="sort-note" id="creator-intro">Choose an interview to see its chapters.</p>
+    </div></div>
+    <div id="creator-message" class="message" role="status">Loading radio interviews…</div>
+    <div id="creator-grid" class="video-grid"></div>
+    <ol id="creator-chapters" class="card-segment-list" aria-labelledby="creator-title" hidden></ol>
+    <noscript><p class="message message-error">JavaScript is required to show interviews and their chapters.</p></noscript>
+  </main>
+  <footer class="site-footer"><div class="shell">Unofficial AI-assisted English subtitles, not yet human-reviewed. Original broadcasts belong to their respective channels.</div></footer>
+  <script src="app.js?v=radio-interviews-v1" defer></script>
+</body>
+</html>

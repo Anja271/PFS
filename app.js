@@ -8,6 +8,7 @@
     videos: [],
     guests: new Map(),
     fanEdits: new Map(),
+    radioVideos: new Map(),
     guestChapters: new Map(),
     officialListLoaded: false,
     subtitleIds: new Set(),
@@ -70,7 +71,7 @@
     document.addEventListener("fullscreenchange", updateFullscreenButton);
     window.addEventListener("popstate", route);
 
-    const [videosResult, subtitlesResult, coverageResult, chaptersResult, heatmapsResult, guestsResult, guestChaptersResult, fanResult, fanChaptersResult] = await Promise.allSettled([
+    const [videosResult, subtitlesResult, coverageResult, chaptersResult, heatmapsResult, guestsResult, guestChaptersResult, fanResult, fanChaptersResult, radioResult, radioChaptersResult] = await Promise.allSettled([
       fetchJson("data/videos.json"),
       fetchJson("data/subtitles.json"),
       fetchJson("data/subtitle-coverage.json"),
@@ -79,7 +80,9 @@
       fetchJson("data/guest-videos.json"),
       fetchJson("data/guest-chapters.json"),
       fetchJson("data/fan-edit-videos.json"),
-      fetchJson("data/fan-edit-chapters.json")
+      fetchJson("data/fan-edit-chapters.json"),
+      fetchJson("data/radio-videos.json"),
+      fetchJson("data/radio-chapters.json")
     ]);
 
     if (videosResult.status === "fulfilled" && Array.isArray(videosResult.value)) {
@@ -121,6 +124,15 @@
     if (fanChaptersResult.status === "fulfilled") {
       for (const [id, chapters] of normalizeGuestChapters(fanChaptersResult.value)) {
         state.guestChapters.set(id, chapters);
+      }
+    }
+    if (radioResult.status === "fulfilled") {
+      state.radioVideos = normalizeGuestVideos(radioResult.value, state.videos);
+    }
+    if (radioChaptersResult.status === "fulfilled") {
+      for (const [id, chapters] of normalizeGuestChapters(radioChaptersResult.value)) {
+        state.guestChapters.set(id, chapters);
+        state.chaptersByVideo.set(id, chapters);
       }
     }
     renderVideoList();
@@ -222,19 +234,21 @@
   }
 
   function guestDetailUrl(id) {
-    return `${state.fanEdits.has(id) ? "fan-edits.html" : "creator-reactions.html"}?v=${encodeURIComponent(id)}`;
+    return `${state.radioVideos.has(id) ? "radio-interviews.html" : state.fanEdits.has(id) ? "fan-edits.html" : "creator-reactions.html"}?v=${encodeURIComponent(id)}`;
   }
 
   async function renderCreatorPage(page) {
     const fanEdit = page.dataset?.catalog === "fan-edits";
-    const label = fanEdit ? "Fan edits" : "Creator reactions";
-    const listing = fanEdit ? "fan-edits.html" : "creator-reactions.html";
+    const radio = page.dataset?.catalog === "radio";
+    const label = radio ? "Radio interviews" : fanEdit ? "Fan edits" : "Creator reactions";
+    const listing = radio ? "radio-interviews.html" : fanEdit ? "fan-edits.html" : "creator-reactions.html";
     const id = new URLSearchParams(window.location.search).get("v");
     const message = document.getElementById("creator-message");
     let guests;
     try {
-      guests = normalizeGuestVideos(await fetchJson(fanEdit ? "data/fan-edit-videos.json" : "data/guest-videos.json"), []);
+      guests = normalizeGuestVideos(await fetchJson(radio ? "data/radio-videos.json" : fanEdit ? "data/fan-edit-videos.json" : "data/guest-videos.json"), []);
       if (fanEdit) state.fanEdits = guests;
+      if (radio) state.radioVideos = guests;
     } catch {
       showMessage(message, `${label} could not be loaded. Reload this page to try again.`, true);
       return;
@@ -262,7 +276,7 @@
     appendCreatorCredit(document.getElementById("creator-title"), guest);
     let chapters;
     try {
-      chapters = normalizeGuestChapters(await fetchJson(fanEdit ? "data/fan-edit-chapters.json" : "data/guest-chapters.json")).get(id) || [];
+      chapters = normalizeGuestChapters(await fetchJson(radio ? "data/radio-chapters.json" : fanEdit ? "data/fan-edit-chapters.json" : "data/guest-chapters.json")).get(id) || [];
     } catch {
       showMessage(message, "YouTube chapters could not be loaded. The subtitled excerpts are still available below.", true);
     }
@@ -524,7 +538,10 @@
   function setStatus(element, videoId) {
     element.className = "subtitle-status";
     const coverage = getSubtitleCoverage(videoId);
-    if (coverage === "fan-edit") {
+    if (coverage === "radio") {
+      element.textContent = "English fan subtitles · complete interview";
+      element.classList.add("status-available");
+    } else if (coverage === "fan-edit") {
       element.textContent = "English fan subtitles · on-screen captions included";
       element.classList.add("status-available");
     } else if (coverage === "guest") {
@@ -546,6 +563,7 @@
   }
 
   function getSubtitleCoverage(videoId) {
+    if (state.radioVideos.has(videoId)) return "radio";
     if (state.fanEdits.has(videoId)) return "fan-edit";
     if (state.guests.has(videoId)) return "guest";
     const entry = state.subtitleCoverage.get(videoId);
@@ -577,7 +595,7 @@
       showMessage(elements.listMessage, "The video ID in the address is invalid. Choose a livestream below.", true);
       return;
     }
-    const guest = state.fanEdits.get(requestedId) || state.guests.get(requestedId);
+    const guest = state.radioVideos.get(requestedId) || state.fanEdits.get(requestedId) || state.guests.get(requestedId);
     const video = guest || state.videos.find((item) => item.youtubeId === requestedId);
     if (!video) {
       showListView();
@@ -681,12 +699,12 @@
     elements.playerMessage.hidden = true;
     elements.highlightStart.hidden = state.initialStartSeconds === 0 && !video.creator;
     elements.highlightStart.textContent = state.initialStartSeconds > 0 || video.creator
-      ? `Preparing subtitled ${video.creator ? "excerpt" : "scene"} ${formatHighlightRange()}…`
+      ? `Preparing subtitled ${state.radioVideos.has(video.youtubeId) ? "interview" : video.creator ? "excerpt" : "scene"} ${formatHighlightRange()}…`
       : "";
     elements.subtitleToggle.className = state.initialStartSeconds > 0
       ? "button button-secondary"
       : "button button-primary";
-    document.title = `${video.title} — ${state.fanEdits.has(video.youtubeId) ? "Fan edits" : "PLAVE Lives"}`;
+    document.title = `${video.title} — ${state.radioVideos.has(video.youtubeId) ? "Radio interviews" : state.fanEdits.has(video.youtubeId) ? "Fan edits" : "PLAVE Lives"}`;
 
     const hasSubtitles = hasAnySubtitles(video.youtubeId);
     state.cues = [];
@@ -834,7 +852,7 @@
   async function loadVtt(videoId) {
     try {
       const coverage = getSubtitleCoverage(videoId);
-      const directory = coverage === "fan-edit" ? "fan-edit-subtitles" : coverage === "guest" ? "guest-subtitles"
+      const directory = coverage === "radio" ? "radio-subtitles" : coverage === "fan-edit" ? "fan-edit-subtitles" : coverage === "guest" ? "guest-subtitles"
         : coverage === "highlights" ? "highlight-subtitles" : "subtitles";
       const response = await fetch(`${directory}/${encodeURIComponent(videoId)}.vtt`, { cache: "no-cache" });
       if (!response.ok) throw new Error("VTT missing");

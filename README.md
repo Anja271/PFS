@@ -253,3 +253,19 @@ The site has no analytics, cookies of its own, or first-party tracking. Livestre
 - `tools/validate_subtitle_package.py` — validates complete subtitle packages
 - `tools/validate_partial_subtitle_package.py` — validates highlight-only VTT files against their complete source transcript
 - `.github/workflows/update-videos.yml` — daily, manual, and subtitle-push automation
+
+## Radio interviews
+
+`radio-interviews.html` lists external radio interviews separately from official
+PLAVE livestreams. `data/radio-videos.json` contains English display titles,
+original-channel links and subtitle coverage; `data/radio-chapters.json` contains
+reviewed chapter starts and video duration. English captions are served from
+`radio-subtitles/VIDEO_ID.vtt` through the existing player. Chapter selection
+continues through the covered interview instead of stopping at a chapter boundary.
+
+The first interview is Kim Eana's Starry Night with Yejun, Noah, Eunseok and Anton
+(MBC / IDOL RADIO UNIVERSE, December 2, 2026). Its 383 English cues were grouped
+from Korean automatic captions for readability, with targeted local ASR checks.
+It remains AI-assisted, not human audio-reviewed. Raw captions and private audio
+are not published. Test routing without playback with
+`python tools/test_radio_interviews.py`; check JavaScript with `node --check app.js`.
