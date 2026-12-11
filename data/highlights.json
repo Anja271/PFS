@@ -146,7 +146,7 @@
         "legendary": true,
         "everMostReplayed": true,
         "peakSeconds": 2825,
-        "peakValue": 0.563492,
+        "peakValue": 0.559663,
         "currentlyMostReplayed": true
       },
       {
@@ -156,7 +156,7 @@
         "legendary": true,
         "everMostReplayed": true,
         "peakSeconds": 3363,
-        "peakValue": 0.712541,
+        "peakValue": 0.730817,
         "currentlyMostReplayed": true
       },
       {
@@ -166,7 +166,7 @@
         "legendary": true,
         "everMostReplayed": true,
         "peakSeconds": 3811,
-        "peakValue": 0.684213,
+        "peakValue": 0.662269,
         "currentlyMostReplayed": true
       },
       {
@@ -186,7 +186,7 @@
         "legendary": true,
         "everMostReplayed": true,
         "peakSeconds": 7040,
-        "peakValue": 0.619075,
+        "peakValue": 0.583968,
         "currentlyMostReplayed": true
       },
       {
@@ -196,7 +196,7 @@
         "legendary": true,
         "everMostReplayed": true,
         "peakSeconds": 7130,
-        "peakValue": 0.669047,
+        "peakValue": 0.640773,
         "currentlyMostReplayed": true
       }
     ]
