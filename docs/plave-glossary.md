@@ -17,6 +17,7 @@ Use this glossary with `docs/subtitle-translation-guide.md`. It standardizes spe
 | 위버스 | Weverse | Platform name. |
 | 버블 | Bubble | Platform name. |
 | 테라 | Terra | Use when the PLAVE setting is meant. |
+| 박 기사님 | Park, our sound engineer / Park | Refers to the sound engineer who works with PLAVE. Clarify his role on first relevant mention, then use Park when clear. Do not translate 기사님 as “driver” when it refers to him. |
 
 Reject common ASR or machine-translation corruptions including `Bambi`, `Banbi`, `Playa`, `Flea`, `Ha-min`, `Eun-ho`, and `Ye-jun` when they refer to the established names above.
 
