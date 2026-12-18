@@ -76,6 +76,21 @@ def validate_single_translation_progress(work: Path, state: dict[str, Any], vide
         )
 
 
+def select_timing(work: Path, mode: str, progress: dict[str, Any]) -> tuple[str, Path]:
+    aligned = work / "audio-aligned.vtt"
+    if "audioAlignment" in progress or aligned.exists() or aligned.is_symlink():
+        if mode != "full":
+            raise RuntimeError("audio-aligned timing currently supports full jobs only")
+        if not isinstance(progress.get("audioAlignment"), dict):
+            raise RuntimeError("audio-aligned.vtt requires a timing and source review in translation-progress.json")
+        return "audio-aligned", aligned if aligned.exists() or aligned.is_symlink() else work / "candidate.vtt"
+    if progress.get("workflow") == "livecap-korean-led-full-review":
+        if mode != "full":
+            raise RuntimeError("reviewed Livecap regrouping currently supports full jobs only")
+        return "livecap-reviewed", work / "candidate.vtt"
+    return "youtube", work / "candidate.vtt"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video_id")
@@ -92,7 +107,13 @@ def main() -> int:
         raise RuntimeError("job mode must be full or highlights")
     validate_single_translation_progress(work, state, args.video_id)
 
-    candidate = work / "candidate.vtt"
+    progress_path = work / "translation-progress.json"
+    progress = load_json(progress_path) if progress_path.is_file() else {}
+    if not isinstance(progress, dict):
+        raise RuntimeError("invalid translation-progress.json")
+    timing, candidate = select_timing(work, mode, progress)
+    if timing == "audio-aligned" and state.get("translationProgressFile") != progress_path.name:
+        raise RuntimeError("audio-aligned jobs must declare translation-progress.json")
     source = work / "source-cues.json"
     boundary_file = work / ("chapters.json" if mode == "full" else "scenes.json")
     review = work / "review.md"
@@ -106,10 +127,25 @@ def main() -> int:
     )
     command = [sys.executable, str(validator), "--source", str(source), "--vtt", str(candidate)]
     command += ["--chapters" if mode == "full" else "--scenes", str(boundary_file)]
-    completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False)
-    output = "\n".join(part for part in (completed.stdout.strip(), completed.stderr.strip()) if part)
-    if completed.returncode:
-        raise RuntimeError(f"subtitle validation failed:\n{output}")
+    if timing == "audio-aligned":
+        sys.path.insert(0, str(ROOT / "tools"))
+        from validate_audio_aligned import validate
+        try:
+            output = validate(work, args.video_id, candidate)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            raise RuntimeError(f"audio-aligned validation failed: {error}") from error
+    elif timing == "livecap-reviewed":
+        sys.path.insert(0, str(ROOT / "tools"))
+        from validate_reviewed_livecap import validate
+        try:
+            output = validate(work, args.video_id)
+        except (ValueError, KeyError, TypeError) as error:
+            raise RuntimeError(f"reviewed Livecap validation failed: {error}") from error
+    else:
+        completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False)
+        output = "\n".join(part for part in (completed.stdout.strip(), completed.stderr.strip()) if part)
+        if completed.returncode:
+            raise RuntimeError(f"subtitle validation failed:\n{output}")
 
     files = [candidate, boundary_file, review, metadata]
     now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -117,11 +153,15 @@ def main() -> int:
         "version": 1,
         "youtubeId": args.video_id,
         "mode": mode,
+        "timingMode": timing,
+        "candidateFile": candidate.name,
         "validatedAt": now,
         "validatorResult": output,
         "publicationApproved": False,
         "files": {path.name: {"sha256": digest(path), "bytes": path.stat().st_size} for path in files},
     }
+    if timing == "audio-aligned":
+        seal["audioReviewSha256"] = digest(progress_path)
     write_json(work / "approval-ready.json", seal)
     state.update(
         {
