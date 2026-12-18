@@ -183,6 +183,11 @@ def main() -> int:
         raise RuntimeError("invalid YouTube video ID")
 
     root_work = WORK_ROOT / args.video_id
+    aligned = root_work / "audio-aligned.vtt"
+    root_progress = root_work / "translation-progress.json"
+    if (aligned.exists() or aligned.is_symlink()
+            or (root_progress.is_file() and "audioAlignment" in load_json(root_progress))):
+        raise RuntimeError("an audio-aligned version is available; use finalize_subtitle_job.py")
     assisted = root_work / "vlast-assisted"
     candidate = assisted / "candidate.diagnostic.vtt"
     chapters = assisted / "chapters.json"

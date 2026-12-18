@@ -6,7 +6,7 @@ This document defines the permanent translation and quality rules for English fa
 
 When rules compete, use this order:
 
-1. Preserve every source start timestamp exactly.
+1. Use the reviewed audio-aligned timing when supplied for a full stream. Otherwise preserve source starts according to the job's source-timing workflow.
 2. Do not reproduce, reconstruct, or translate copyrighted song lyrics.
 3. Do not invent dialogue, speakers, context, jokes, names, or song titles.
 4. Preserve the meaning, tone, humor, and relationship dynamics of the Korean speech.
@@ -35,7 +35,11 @@ Technical or copyright failures block publication. Linguistic uncertainty must b
 - Do not cut through a question and answer, running joke, call, story, game round, role-play, performance and reaction, or unresolved speaker exchange.
 - Do not extend a highlight through an unrelated later activity merely to create a large continuous range.
 
-## Immutable timing rules
+## Source-timing rules
+
+These rules apply to the legacy YouTube-timed route and to highlights. The
+explicit audio-aligned full-stream route below has its own timing contract;
+existing source-accounted LiveCAP regrouping remains supported.
 
 - Every unique source start timestamp must appear exactly once in the final VTT.
 - Do not invent, shift, round, reorder, or omit start timestamps.
@@ -45,6 +49,86 @@ Technical or copyright failures block publication. Linguistic uncertainty must b
 - Give the final cue a short, sensible positive duration, normally about six seconds unless the source supplies a better safe endpoint.
 - The file must begin with `WEBVTT`, followed by one blank line.
 - Do not add cue positioning, styling instructions, colors, or HTML.
+
+### Audio-aligned full streams
+
+`scripts/finalize_subtitle_job.py VIDEO_ID` prefers audio alignment when the
+job has an `audioAlignment` object or an `audio-aligned.vtt`. Write the
+reviewed track to `audio-aligned.vtt` to keep a separate YouTube-timed
+`candidate.vtt`, or use `candidate.vtt` as the audio track if no separate
+file exists. An incomplete or invalid audio package blocks finalization; it
+never triggers fallback. Jobs without an audio package retain the existing
+YouTube or reviewed LiveCAP route. Highlights are unchanged.
+
+**Before translating the full stream:** define the stopping rule and seal a
+small private package made from the first finished block using the intended
+timing route (do not publish the block). Verify the selected VTT, source
+ledger, chapter anchors, and the finalizer version in the intended clean
+release checkout. A synthetic regression test alone does not check the
+current stream's input format or release checkout.
+
+**Calibrate audio caches on import.** Confirm the real start of a cached
+excerpt using at least three non-silent overlap windows against audio with
+a trusted VOD origin. Use
+`python tools/check_audio_timebase.py REFERENCE CACHE --reference-origin SECONDS --cache-guess SECONDS --at VOD_SECONDS VOD_SECONDS VOD_SECONDS`.
+Save the measured origin and checks with the private cache before using the
+word timestamps; neither the requested start nor a file name establishes
+the actual start. On inconsistent matches, leave the origin unconfirmed.
+Do not shift the VTT just because the evidence cache needed recalibration.
+
+Keep the evidence private inside the job directory and record the following
+in the existing `translation-progress.json`:
+
+- Set `status` to `review-complete` only after the actual review. Record both
+  full, contiguous `reviewedRanges` passes and the completed
+  `finalEditorialAudit` (speaker, wordplay, songs, no unresolved material
+  questions). Ranges use zero-based row indices and exclusive ends.
+- Use `audioAlignment.version: 1` with `candidateSha256`,
+  `youtubeSourceSha256`, and `evidenceFiles` (relative local path → SHA-256).
+  To account for LiveCAP rather than normalized YouTube rows, also set
+  `pairedSourceSha256` for `paired-source.json`.
+- Each entry in `cues` gives the exact `startMs`, `endMs`, `translation`,
+  and `sourceIds` array. Use the string form of YouTube `startSeconds` as
+  the ID, or the paired `seg` ID for LiveCAP. A shifted or supplemental onset
+  needs an `audioEvidence` object with `file` (from `evidenceFiles`) and
+  `speechStartMs`. For a documented display adjustment between 100 ms
+  earlier and 360 ms later than a linked source cue, record
+  `sourceTimingAdjustment: {sourceId, reason}` instead; this is source-based
+  timing, not audio evidence. A hash does not establish where speech starts.
+  Capture the reason or anchor when changing a cue. Distinguish exact source
+  timing, documented audio onset, bounded source adjustment, and approximate
+  onset. Never substitute a nearby word purely to remove an uncertainty flag.
+- In `audioAlignment.omissions`, give a reason for every source ID not
+  represented by a cue. In `audioAlignment.readabilityExceptions`, give a
+  reason keyed by cue start in milliseconds for every reviewed cue under one
+  second or faster than 26 characters/second. Declaring an exception does
+  not change its timings. Overlaps, video bounds, text, terminology and
+  chapter errors remain hard failures.
+
+**Stop by viewer impact.** After reviewing context and sources, spot-check
+roughly 10–15 high-impact places: rapid speaker changes, question/answer
+order, punchlines, likely gaps in spoken dialogue, and very short cards.
+Expand only where the sample reveals a recurring problem. Fix actual
+omissions, overlaps, or material mistiming; do not change timing merely to
+clear a readability or precision warning. A broken preview is not a reason
+to repeat translation.
+
+An explicitly approved **sampled release** may accept approximate starts for
+the exact reviewed file, without claiming a completed second pass. Keep the
+full first-pass coverage, structural checks, source dispositions, and
+readability exception review. Do not use this route while a material
+editorial question is known to be unresolved. In `audioAlignment.sampledRelease`
+record `approvedCandidateSha256`, `reviewSha256`, `acceptedByUser`,
+`sampledCueStartsMs`, and `acceptedUncertainOnsets` (start in milliseconds →
+reason). Put the actual sample and its limits in the private `review.md`.
+The listed uncertain starts must match every unverified onset and no verified
+ones. A change to the VTT or review invalidates that acceptance.
+
+The seal identifies the exact selected VTT and the audio review state.
+The publisher copies that VTT to the normal public subtitle path; raw
+evidence and review state stay private. A former fallback seal cannot be
+used once an audio package is present. To test both routes offline, run
+`python tools/test_audio_aligned_subtitle_job.py`.
 
 ## Translation style
 
@@ -256,10 +340,9 @@ Before a subtitle file can be published, automated validation must confirm:
 - `WEBVTT` header and blank line;
 - valid start and end timestamps;
 - strictly increasing unique start timestamps;
-- exactly one VTT cue per unique source timestamp;
-- no missing or additional start timestamps;
-- duplicate source timestamps merged correctly;
-- each end time after its start and exactly one millisecond before the next start;
+- for source-timed tracks: required source starts preserved and duplicate source timestamps merged;
+- for audio-aligned tracks: the complete source ledger, documented audio onsets, positive cue durations within the video, and reviewed readability exceptions;
+- each end time after its start; the legacy YouTube validator also requires the next-start-minus-one-millisecond rule;
 - no overlaps;
 - one or two non-empty text lines per cue;
 - duration-aware warnings for unusually dense short cues, followed by documented editorial review;

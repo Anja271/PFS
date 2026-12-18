@@ -175,6 +175,47 @@ def verify_existing_highlight_dependencies(
             raise RuntimeError(f"sealed selection dependency changed after validation: {name}")
 
 
+def verify_sealed_package(work: Path, seal: dict[str, Any]) -> Path:
+    """Return only the candidate selected and sealed by the finalizer."""
+    mode = seal["mode"]
+    candidate_name = seal.get("candidateFile", "candidate.vtt")
+    timing = seal.get("timingMode", "youtube")
+    if timing not in {"youtube", "livecap-reviewed", "audio-aligned"}:
+        raise RuntimeError("invalid sealed timing variant")
+    if mode != "existing-full-highlights":
+        alternate = work / "audio-aligned.vtt"
+        progress_path = work / "translation-progress.json"
+        progress = load_json(progress_path) if progress_path.is_file() else {}
+        if not isinstance(progress, dict):
+            raise RuntimeError("invalid translation-progress.json")
+        audio_requested = "audioAlignment" in progress or alternate.exists() or alternate.is_symlink()
+        if timing == "audio-aligned":
+            expected_name = alternate.name if alternate.exists() or alternate.is_symlink() else "candidate.vtt"
+            if (mode != "full" or candidate_name != expected_name
+                    or not isinstance(progress.get("audioAlignment"), dict)
+                    or sha256(progress_path) != seal.get("audioReviewSha256")):
+                raise RuntimeError("audio-aligned selection or review changed; finalize again")
+        elif audio_requested:
+            raise RuntimeError("an audio-aligned version is available; finalize it before publishing")
+        elif candidate_name != "candidate.vtt":
+            raise RuntimeError("invalid candidate filename for the sealed timing variant")
+        boundary = "chapters.json" if mode == "full" else "scenes.json"
+        expected = {candidate_name, boundary, "review.md", "publish-metadata.json"}
+    else:
+        expected = {"highlight-scenes.json", "highlight-review.json"}
+
+    files = seal.get("files")
+    if not isinstance(files, dict) or set(files) != expected:
+        raise RuntimeError("sealed package has an invalid file list")
+    for name, descriptor in files.items():
+        path = work / name
+        if (not path.is_file() or not isinstance(descriptor, dict)
+                or sha256(path) != descriptor.get("sha256")
+                or path.stat().st_size != descriptor.get("bytes")):
+            raise RuntimeError(f"sealed file changed after validation: {name}")
+    return work / candidate_name
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video_id")
@@ -212,15 +253,11 @@ def main() -> int:
         raise RuntimeError("sealed package mode is invalid")
     if args.existing_full_highlights != (mode == "existing-full-highlights"):
         raise RuntimeError("publication mode does not match the selected seal")
-    for name, descriptor in seal.get("files", {}).items():
-        path = work / name
-        if not path.is_file() or not isinstance(descriptor, dict) or sha256(path) != descriptor.get("sha256"):
-            raise RuntimeError(f"sealed file changed after validation: {name}")
+    candidate = verify_sealed_package(work, seal)
 
     if mode == "existing-full-highlights":
         verify_existing_highlight_dependencies(work, args.video_id, seal)
 
-    candidate = work / "candidate.vtt"
     boundary = work / (
         "chapters.json"
         if mode == "full"
