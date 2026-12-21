@@ -678,6 +678,7 @@
   async function showPlayerView(video, startSeconds, returnToHighlights, endSeconds) {
     showListView();
     state.selectedVideo = video;
+    elements.playerFrame.classList.toggle("stacked-captions", video.youtubeId === "yGhDPPeJQrw");
     state.initialStartSeconds = Number.isSafeInteger(startSeconds) && startSeconds >= 0 ? startSeconds : 0;
     state.initialEndSeconds = Number.isSafeInteger(endSeconds) && endSeconds > state.initialStartSeconds
       ? endSeconds
@@ -859,6 +860,11 @@
       const cues = parseVtt(await response.text());
       if (cues.length === 0) throw new Error("VTT invalid");
       state.visualCaptions = [];
+      if (videoId === "yGhDPPeJQrw") {
+        const notes = await fetch(`screen-text/${videoId}.vtt`, { cache: "no-cache" });
+        if (!notes.ok) throw new Error("Visual captions missing");
+        state.visualCaptions = parseVtt(await notes.text()).map(cue => ({ ...cue, kind: "note" }));
+      }
       if (coverage === "fan-edit") {
         state.visualCaptions = normalizeVisualCaptions(await fetchJson(`fan-edit-captions/${encodeURIComponent(videoId)}.json`));
         if (!state.visualCaptions.length) throw new Error("Visual captions missing");

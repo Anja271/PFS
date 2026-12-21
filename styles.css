@@ -651,6 +651,23 @@ select {
 
 .visual-caption-overlay.has-text { display: block; }
 
+.player-frame.stacked-captions { container-type: size; }
+#player-frame.stacked-captions :is(.subtitle-overlay, .visual-caption-overlay) {
+  left: 4%;
+  right: 4%;
+  max-width: 92%;
+  bottom: auto;
+  padding: 0 8px;
+  font-size: min(2.28cqw, 4.05cqh);
+  line-height: 1.35;
+  top: calc(50% + min(20cqw, 36cqh) - min(6.156cqw, 10.935cqh));
+}
+#player-frame.stacked-captions .visual-caption-overlay {
+  color: #ffe8ac;
+  font-size: min(2.1cqw, 3.73cqh);
+  top: calc(50% + min(20cqw, 36cqh) - min(12.312cqw, 21.87cqh) - 8px);
+}
+
 .player-frame:fullscreen .visual-caption-overlay {
   font-size: clamp(1rem, 2vw, 1.75rem);
 }
