@@ -3,6 +3,10 @@
 
   const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,20}$/;
   const POLL_INTERVAL_MS = 150;
+  const officialClips = new Map([
+    ["qmD818XsweM", { youtubeId: "qmD818XsweM", title: "[RE:PLAVE] The Heungsam Game" }]
+  ]);
+  const hasScreenText = id => id === "yGhDPPeJQrw" || officialClips.has(id);
   const HOT_CHAPTER_THRESHOLD = 0.5;
   const state = {
     videos: [],
@@ -541,7 +545,7 @@
     if (coverage === "radio") {
       element.textContent = "English fan subtitles · complete interview";
       element.classList.add("status-available");
-    } else if (coverage === "fan-edit") {
+    } else if (coverage === "fan-edit" || coverage === "official-clip") {
       element.textContent = "English fan subtitles · on-screen captions included";
       element.classList.add("status-available");
     } else if (coverage === "guest") {
@@ -563,6 +567,7 @@
   }
 
   function getSubtitleCoverage(videoId) {
+    if (officialClips.has(videoId)) return "official-clip";
     if (state.radioVideos.has(videoId)) return "radio";
     if (state.fanEdits.has(videoId)) return "fan-edit";
     if (state.guests.has(videoId)) return "guest";
@@ -596,7 +601,7 @@
       return;
     }
     const guest = state.radioVideos.get(requestedId) || state.fanEdits.get(requestedId) || state.guests.get(requestedId);
-    const video = guest || state.videos.find((item) => item.youtubeId === requestedId);
+    const video = guest || officialClips.get(requestedId) || state.videos.find((item) => item.youtubeId === requestedId);
     if (!video) {
       showListView();
       showMessage(elements.listMessage, "This video is not listed in the guide. Choose a video below.", true);
@@ -637,7 +642,7 @@
     const coverageRange = state.subtitleCoverage.get(video.youtubeId)?.ranges.find(
       (range) => range.startSeconds === startSeconds
     );
-    const returnToHighlights = params.get("from") === "highlights";
+    const returnToHighlights = params.get("from") === "highlights" || officialClips.has(requestedId);
     const endSeconds = returnToHighlights && Number.isSafeInteger(parsedEnd) && parsedEnd > startSeconds
       ? parsedEnd
       : returnToHighlights ? coverageRange?.endSeconds || 0 : 0;
@@ -678,7 +683,7 @@
   async function showPlayerView(video, startSeconds, returnToHighlights, endSeconds) {
     showListView();
     state.selectedVideo = video;
-    elements.playerFrame.classList.toggle("stacked-captions", video.youtubeId === "yGhDPPeJQrw");
+    elements.playerFrame.classList.toggle("stacked-captions", hasScreenText(video.youtubeId));
     state.initialStartSeconds = Number.isSafeInteger(startSeconds) && startSeconds >= 0 ? startSeconds : 0;
     state.initialEndSeconds = Number.isSafeInteger(endSeconds) && endSeconds > state.initialStartSeconds
       ? endSeconds
@@ -718,6 +723,7 @@
     renderChapters(video.youtubeId);
 
     if (hasSubtitles) await loadVtt(video.youtubeId);
+    if (officialClips.has(video.youtubeId) && state.cues.length && !state.subtitlesEnabled) toggleSubtitles();
     try {
       await loadYouTubeApi();
       if (state.selectedVideo === video) createPlayer(video.youtubeId, state.initialStartSeconds);
@@ -854,13 +860,14 @@
     try {
       const coverage = getSubtitleCoverage(videoId);
       const directory = coverage === "radio" ? "radio-subtitles" : coverage === "fan-edit" ? "fan-edit-subtitles" : coverage === "guest" ? "guest-subtitles"
+        : coverage === "official-clip" ? "clip-subtitles"
         : coverage === "highlights" ? "highlight-subtitles" : "subtitles";
       const response = await fetch(`${directory}/${encodeURIComponent(videoId)}.vtt`, { cache: "no-cache" });
       if (!response.ok) throw new Error("VTT missing");
       const cues = parseVtt(await response.text());
       if (cues.length === 0) throw new Error("VTT invalid");
       state.visualCaptions = [];
-      if (videoId === "yGhDPPeJQrw") {
+      if (hasScreenText(videoId)) {
         const notes = await fetch(`screen-text/${videoId}.vtt`, { cache: "no-cache" });
         if (!notes.ok) throw new Error("Visual captions missing");
         state.visualCaptions = parseVtt(await notes.text()).map(cue => ({ ...cue, kind: "note" }));
